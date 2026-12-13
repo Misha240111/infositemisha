@@ -55,8 +55,8 @@
       <label>Ник</label>
       <input type="text" id="login-nick" placeholder="Ваш ник">
       <label>Пароль</label>
-      <input type="password" id="login-pass" placeholder="Ваш пароль" onkeypress="if(event.key==='Enter') login()">
-      <button class="btn btn-primary" id="btn-login" onclick="login()" style="width: 100%; margin-top: 10px;">Войти</button>
+      <input type="password" id="login-pass" placeholder="Ваш пароль">
+      <button class="btn btn-primary" id="btn-login" onclick="handleLogin()" style="width: 100%; margin-top: 10px;">Войти</button>
       <p class="muted" id="login-error" style="color: var(--danger); margin-top: 10px; display: none;"></p>
     </div>
   </div>
@@ -67,7 +67,7 @@
       <div class="logo">MISHA<span>INFO</span></div>
       <div class="user-info">
         <span id="current-user">—</span>
-        <button class="btn btn-sm" id="btn-logout" onclick="logout()" style="margin-left: 10px;">Выйти</button>
+        <button class="btn btn-sm" id="btn-logout" onclick="handleLogout()" style="margin-left: 10px;">Выйти</button>
       </div>
     </div>
 
@@ -187,48 +187,50 @@ async function sha256(str) {
 }
 
 /* ============================================================
-   СОСТОЯНИЕ
+   ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ
    ============================================================ */
 let currentUser = null;
 let infoSiteData = { content: {}, recruitments: [] };
-let users = [];
-
-/* ============================================================
-   ЗАГРУЗКА
-   ============================================================ */
-async function loadData() {
-  const u = await binRead('users');
-  if (u && u.users) users = u.users;
-  const i = await binRead('infoSite');
-  if (i) infoSiteData = i;
-}
+let allUsers = [];
 
 /* ============================================================
    ВХОД / ВЫХОД
    ============================================================ */
-async function login() {
-  const nick = document.querySelector('#login-nick').value.trim();
-  const pass = document.querySelector('#login-pass').value.trim();
+async function handleLogin() {
+  const nickInput = document.querySelector('#login-nick').value.trim();
+  const passInput = document.querySelector('#login-pass').value.trim();
   const err = document.querySelector('#login-error');
 
-  if (!nick || !pass) { err.textContent = 'Заполните оба поля'; err.style.display = 'block'; return; }
-
-  // Ждём загрузки данных, если они ещё не загружены
-  if (!users || users.length === 0) {
-    err.textContent = 'Данные ещё загружаются, подождите...';
+  if (!nickInput || !passInput) {
+    err.textContent = 'Заполните оба поля';
     err.style.display = 'block';
-    await loadData();
-    if (!users || users.length === 0) return;
+    return;
   }
 
-  const user = users.find(u => u.nickname.toLowerCase() === nick.toLowerCase());
-  if (!user) { err.textContent = 'Пользователь с таким ником не найден'; err.style.display = 'block'; return; }
+  // Если пользователи не загружены, загружаем
+  if (allUsers.length === 0) {
+    const u = await binRead('users');
+    if (u && u.users) allUsers = u.users;
+  }
 
-  const hash = await sha256(pass);
-  if (hash !== user.passwordHash) { err.textContent = 'Неверный пароль'; err.style.display = 'block'; return; }
+  const user = allUsers.find(u => u.nickname.toLowerCase() === nickInput.toLowerCase());
+  if (!user) {
+    err.textContent = 'Пользователь не найден';
+    err.style.display = 'block';
+    return;
+  }
+
+  const hash = await sha256(passInput);
+  if (hash !== user.passwordHash) {
+    err.textContent = 'Неверный пароль';
+    err.style.display = 'block';
+    return;
+  }
 
   if (user.banned && (!user.banned.until || new Date(user.banned.until).getTime() > Date.now())) {
-    err.textContent = 'Вы забанены и не можете войти.'; err.style.display = 'block'; return;
+    err.textContent = 'Вы забанены';
+    err.style.display = 'block';
+    return;
   }
 
   currentUser = user;
@@ -236,7 +238,7 @@ async function login() {
   showMain();
 }
 
-function logout() {
+function handleLogout() {
   localStorage.removeItem('ms_info_session');
   currentUser = null;
   document.querySelector('#main-screen').classList.add('hidden');
@@ -331,21 +333,27 @@ function setupNav() {
    СТАРТ
    ============================================================ */
 async function init() {
-  await loadData();
+  // Загружаем данные
+  const u = await binRead('users');
+  if (u && u.users) allUsers = u.users;
   
+  const i = await binRead('infoSite');
+  if (i) infoSiteData = i;
+
+  // Проверяем сохранённую сессию
   const savedId = localStorage.getItem('ms_info_session');
   if (savedId) {
-    const user = users.find(u => u.id === savedId);
+    const user = allUsers.find(u => u.id === savedId);
     if (user && !(user.banned && (!user.banned.until || new Date(user.banned.until).getTime() > Date.now()))) {
       currentUser = user;
       showMain();
-    } else {
-      document.querySelector('#auth-screen').classList.remove('hidden');
+      setupNav();
+      return;
     }
-  } else {
-    document.querySelector('#auth-screen').classList.remove('hidden');
   }
 
+  // Если сессии нет, показываем вход
+  document.querySelector('#auth-screen').classList.remove('hidden');
   setupNav();
 }
 

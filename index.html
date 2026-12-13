@@ -22,8 +22,6 @@
   .btn:hover { background: var(--border); }
   .btn-primary { background: var(--fg); color: #000; border-color: var(--fg); }
   .btn-primary:hover { opacity: 0.8; }
-  .btn-danger { color: var(--danger); border-color: var(--danger); }
-  .btn-danger:hover { background: var(--danger); color: #000; }
   .btn-sm { padding: 5px 10px; font-size: 12px; }
   
   .card { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin-bottom: 16px; }
@@ -41,7 +39,7 @@
   .nav-tab { cursor: pointer; padding: 5px 10px; color: var(--fg2); font-weight: 600; }
   .nav-tab.active { color: var(--fg); border-bottom: 2px solid var(--fg); }
   
-  .hidden { display: none; }
+  .hidden { display: none !important; }
   .muted { color: var(--fg2); font-size: 12px; }
 </style>
 </head>
@@ -143,7 +141,7 @@
    ============================================================ */
 const BINS = {
   users: '6b1d9d789ae09061bbaa59c0', // Корзина с пользователями
-  infoSite: '6b1e5f249ae09061bbab3cb0' // Твоя новая корзина для инфо-сайта
+  infoSite: '6b1e5f249ae09061bbab3cb0' // Корзина для инфо-сайта
 };
 const WORKER_URL = 'https://raspy-lab-6d86.s9531357.workers.dev';
 const MASTER_KEY = '$2a$10$HiERki1Y/1JsgIp/W/kyS.3aybewJlTqN90NbQiaoCwG5cY0OOwje';
@@ -162,10 +160,10 @@ const viaWorker = url => `${WORKER_URL}?url=${encodeURIComponent(url)}`;
 async function binRead(name) {
   try {
     const res = await fetch(viaWorker(DIRECT(BINS[name]) + '/latest'), { headers: { 'X-Master-Key': MASTER_KEY } });
-    if (!res.ok) return null;
+    if (!res.ok) { console.warn('Read error', name, res.status); return null; }
     const j = await res.json();
     return j.record;
-  } catch (e) { return null; }
+  } catch (e) { console.warn('Read exception', name, e); return null; }
 }
 
 async function binWrite(name, data) {
@@ -199,11 +197,9 @@ let users = [];
    ЗАГРУЗКА ДАННЫХ
    ============================================================ */
 async function loadData() {
-  // Загружаем пользователей из основной корзины
   const u = await binRead('users');
   if (u && u.users) users = u.users;
   
-  // Загружаем данные инфо-сайта
   const i = await binRead('infoSite');
   if (i) infoSiteData = i;
 }
@@ -218,11 +214,21 @@ async function login() {
 
   if (!nick || !pass) { err.textContent = 'Заполните оба поля'; err.style.display = 'block'; return; }
 
+  // Поиск пользователя
   const user = users.find(u => u.nickname.toLowerCase() === nick.toLowerCase());
-  if (!user) { err.textContent = 'Пользователь не найден'; err.style.display = 'block'; return; }
+  if (!user) { 
+    err.textContent = 'Пользователь с таким ником не найден'; 
+    err.style.display = 'block'; 
+    return; 
+  }
 
+  // Проверка пароля
   const hash = await sha256(pass);
-  if (hash !== user.passwordHash) { err.textContent = 'Неверный пароль'; err.style.display = 'block'; return; }
+  if (hash !== user.passwordHash) { 
+    err.textContent = 'Неверный пароль'; 
+    err.style.display = 'block'; 
+    return; 
+  }
 
   // Проверка на бан
   if (user.banned && (!user.banned.until || new Date(user.banned.until).getTime() > Date.now())) {
@@ -260,7 +266,6 @@ function renderContent() {
   $('#text-futureAdmin').textContent = c.futureAdmin || 'Нет информации.';
   $('#text-admin').textContent = c.admin || 'Нет информации.';
 
-  // Наборы
   const list = $('#list-recruitments');
   if (infoSiteData.recruitments && infoSiteData.recruitments.length) {
     list.innerHTML = infoSiteData.recruitments.map(r => `
@@ -275,7 +280,7 @@ function renderContent() {
 }
 
 /* ============================================================
-   АДМИНКА (Редактирование и Наборы)
+   АДМИНКА
    ============================================================ */
 function openEditModal(section) {
   $('#edit-text').value = infoSiteData.content[section] || '';
@@ -294,7 +299,7 @@ function openRecruitModal() {
   $('#modal-recruit-save').onclick = async () => {
     const rank = $('#recruit-rank').value.trim();
     const desc = $('#recruit-desc').value.trim();
-    if (!rank) return;
+    if (!rank) return alert('Укажите должность');
     if (!infoSiteData.recruitments) infoSiteData.recruitments = [];
     infoSiteData.recruitments.push({ id: Date.now().toString(), rank, desc, createdAt: new Date().toISOString() });
     await binWrite('infoSite', infoSiteData);
@@ -305,10 +310,9 @@ function openRecruitModal() {
 }
 
 /* ============================================================
-   НАВИГАЦИЯ И СОБЫТИЯ
+   НАВИГАЦИЯ
    ============================================================ */
 function setupNav() {
-  // Переключение вкладок
   $$('.nav-tab').forEach(tab => {
     tab.onclick = () => {
       $$('.nav-tab').forEach(t => t.classList.remove('active'));
@@ -320,12 +324,10 @@ function setupNav() {
     };
   });
 
-  // Кнопки админа
   $('#btn-edit-section').onclick = () => openEditModal('admin');
   $('#btn-open-recruit').onclick = openRecruitModal;
   $('#btn-open-recruit-2').onclick = openRecruitModal;
 
-  // Кнопка выхода
   $('#btn-logout').onclick = () => {
     localStorage.removeItem('ms_info_session');
     currentUser = null;
@@ -343,6 +345,7 @@ function setupNav() {
 async function init() {
   await loadData();
   
+  // Восстановление сессии
   const savedId = localStorage.getItem('ms_info_session');
   if (savedId) {
     const user = users.find(u => u.id === savedId);
@@ -354,7 +357,7 @@ async function init() {
     }
   }
 
-  // Если не залогинен — показываем экран входа
+  // Если сессии нет — показываем вход
   $('#auth-screen').classList.remove('hidden');
   $('#btn-login').onclick = login;
   setupNav();

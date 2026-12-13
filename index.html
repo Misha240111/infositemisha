@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Misha Support — Info</title>
+<style>
+  :root {
+    --bg:#0a0a0a; --bg2:#111; --border:#262626; --fg:#fff; --fg2:#9a9a9a;
+    --accent:#fff; --danger:#ff3b3b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: ui-monospace, monospace; }
+  body { background: var(--bg); color: var(--fg); min-height: 100vh; line-height: 1.5; font-size: 14px; }
+  .container { max-width: 900px; margin: 0 auto; padding: 20px; }
+  
+  /* Шапка */
+  .header { border-bottom: 1px solid var(--border); padding: 16px 0; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; }
+  .logo { font-size: 20px; font-weight: 800; letter-spacing: 1px; }
+  .logo span { background: var(--accent); color: #000; padding: 1px 6px; margin-left: 4px; }
+  .user-info { font-size: 13px; color: var(--fg2); }
+  
+  /* Кнопки */
+  .btn { padding: 8px 14px; border-radius: 6px; font-weight: 600; border: 1px solid var(--border); background: var(--bg2); color: var(--fg); cursor: pointer; transition: 0.2s; }
+  .btn:hover { background: var(--border); }
+  .btn-primary { background: var(--accent); color: #000; border-color: var(--accent); }
+  .btn-primary:hover { opacity: 0.8; }
+  .btn-danger { color: var(--danger); border-color: var(--danger); }
+  .btn-danger:hover { background: var(--danger); color: #000; }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+  
+  /* Карточки */
+  .card { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin-bottom: 16px; }
+  .card h2 { font-size: 18px; margin-bottom: 12px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .card p { margin-bottom: 10px; white-space: pre-wrap; color: var(--fg2); }
+  
+  /* Формы */
+  input, textarea { width: 100%; background: #000; border: 1px solid var(--border); color: var(--fg); padding: 10px; border-radius: 6px; margin-bottom: 10px; font-family: inherit; }
+  label { display: block; margin-bottom: 5px; font-size: 12px; color: var(--fg2); }
+  
+  /* Модалка */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.9); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 100; }
+  .modal-overlay.show { display: flex; }
+  .modal { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; max-width: 600px; width: 100%; padding: 24px; }
+  
+  /* Навигация */
+  .nav-tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 10px; flex-wrap: wrap; }
+  .nav-tab { cursor: pointer; padding: 5px 10px; color: var(--fg2); font-weight: 600; }
+  .nav-tab.active { color: var(--fg); border-bottom: 2px solid var(--accent); }
+  
+  .hidden { display: none; }
+  .muted { color: var(--fg2); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <!-- Экран входа -->
+  <div id="auth-screen" class="hidden">
+    <div class="header"><div class="logo">MISHA<span>INFO</span></div></div>
+    <div class="card" style="max-width: 400px; margin: 60px auto;">
+      <h2>Вход</h2>
+      <p class="muted" style="margin-bottom: 20px;">Вход только для зарегистрированных пользователей Misha Support.</p>
+      <label>Ник</label>
+      <input type="text" id="login-nick" placeholder="Ваш ник">
+      <label>Пароль</label>
+      <input type="password" id="login-pass" placeholder="Ваш пароль">
+      <button class="btn btn-primary" id="btn-login" style="width: 100%; margin-top: 10px;">Войти</button>
+      <p class="muted" id="login-error" style="color: var(--danger); margin-top: 10px; display: none;"></p>
+    </div>
+  </div>
+
+  <!-- Основной сайт -->
+  <div id="main-screen" class="hidden">
+    <div class="header">
+      <div class="logo">MISHA<span>INFO</span></div>
+      <div class="user-info">
+        <span id="current-user">—</span>
+        <button class="btn btn-sm" id="btn-logout" style="margin-left: 10px;">Выйти</button>
+      </div>
+    </div>
+
+    <div class="nav-tabs" id="nav-tabs">
+      <div class="nav-tab active" data-section="users">Пользователям</div>
+      <div class="nav-tab" data-section="rules">Правила</div>
+      <div class="nav-tab" data-section="futureAdmin">Будущей администрации</div>
+      <div class="nav-tab hidden" data-section="admin" id="tab-admin">Для администрации</div>
+      <div class="nav-tab hidden" data-section="recruitments" id="tab-recruitments">Наборы</div>
+    </div>
+
+    <!-- Контент -->
+    <div id="content-users" class="section-content card">
+      <h2>Пользователям</h2>
+      <p id="text-users">Загрузка...</p>
+    </div>
+    <div id="content-rules" class="section-content card hidden">
+      <h2>Правила вопросов и предложений</h2>
+      <p id="text-rules">Загрузка...</p>
+    </div>
+    <div id="content-futureAdmin" class="section-content card hidden">
+      <h2>Будущей администрации</h2>
+      <p id="text-futureAdmin">Загрузка...</p>
+    </div>
+    <div id="content-admin" class="section-content card hidden">
+      <h2>Для администрации</h2>
+      <p id="text-admin">Загрузка...</p>
+      <hr style="border-color: var(--border); margin: 15px 0;">
+      <h3>Управление (Админы)</h3>
+      <button class="btn btn-sm" id="btn-edit-section" data-section="admin">Редактировать раздел</button>
+      <button class="btn btn-sm btn-primary" id="btn-open-recruit" style="margin-left: 10px;">Открыть набор</button>
+    </div>
+    <div id="content-recruitments" class="section-content card hidden">
+      <h2>Открытые наборы</h2>
+      <div id="list-recruitments"></div>
+      <button class="btn btn-sm btn-primary" id="btn-open-recruit-2" style="margin-top: 10px;">Открыть набор</button>
+    </div>
+  </div>
+</div>
+
+<!-- Модалка редактирования -->
+<div class="modal-overlay" id="modal-edit">
+  <div class="modal">
+    <h2>Редактировать раздел</h2>
+    <textarea id="edit-text" style="height: 200px;"></textarea>
+    <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 15px;">
+      <button class="btn" id="modal-cancel">Отмена</button>
+      <button class="btn btn-primary" id="modal-save">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<!-- Модалка набора -->
+<div class="modal-overlay" id="modal-recruit">
+  <div class="modal">
+    <h2>Открыть набор</h2>
+    <label>Должность</label>
+    <input type="text" id="recruit-rank" placeholder="Например: Помощник">
+    <label>Описание / Требования</label>
+    <textarea id="recruit-desc" style="height: 100px;"></textarea>
+    <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 15px;">
+      <button class="btn" id="modal-recruit-cancel">Отмена</button>
+      <button class="btn btn-primary" id="modal-recruit-save">Открыть</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   КОНФИГ
+   ============================================================ */
+const BINS = {
+  users: '6b1d9d789ae09061bbaa59c0',
+  infoSite: '6b1e5f249ae09061bbab3cb0' // <--- ВСТАВЬ СЮДА ID НОВОЙ КОРЗИНЫ
+  infoSite: '6b1e5f249ae09061bbab3cb0' // <--- ВСТАВЬ СЮДА ID НОВОЙ КОРЗИНЫ
+};
+const WORKER_URL = 'https://raspy-lab-6d86.s9531357.workers.dev';
+const MASTER_KEY = '$2a$10$HiERki1Y/1JsgIp/W/kyS.3aybewJlTqN90NbQiaoCwG5cY0OOwje';
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtDate = iso => iso ? new Date(iso).toLocaleString('ru-RU') : '—';
+
+/* ============================================================
+   API
+   ============================================================ */
+const DIRECT = id => `https://api.jsonbin.io/v3/b/${id}`;
+const viaWorker = url => `${WORKER_URL}?url=${encodeURIComponent(url)}`;
+
+async function binRead(name) {
+  try {
+    const res = await fetch(viaWorker(DIRECT(BINS[name]) + '/latest'), { headers: { 'X-Master-Key': MASTER_KEY } });
+    if (!res.ok) return null;
+    const j = await res.json();
+    return j.record;
+  } catch (e) { return null; }
+}
+
+async function binWrite(name, data) {
+  try {
+    const res = await fetch(viaWorker(DIRECT(BINS[name])), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Master-Key': MASTER_KEY },
+      body: JSON.stringify(data)
+    });
+    return res.ok;
+  } catch (e) { return false; }
+}
+
+/* ============================================================
+   ХЕШ
+   ============================================================ */
+async function sha256(str) {
+  const buf = new TextEncoder().encode(str);
+  const h = await crypto.subtle.digest('SHA-256', buf);
+  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/* ============================================================
+   СОСТОЯНИЕ
+   ============================================================ */
+let currentUser = null;
+let infoSite = { content: {}, recruitments: [] };
+let users = [];
+
+/* ============================================================
+   ЗАГРУЗКА
+   ============================================================ */
+async function loadData() {
+  const u = await binRead('users');
+  if (u && u.users) users = u.users;
+  
+  const i = await binRead('infoSite');
+  if (i) infoSite = i;
+}
+
+/* ============================================================
+   АВТОРИЗАЦИЯ
+   ============================================================ */
+async function login() {
+  const nick = $('#login-nick').value.trim();
+  const pass = $('#login-pass').value.trim();
+  const err = $('#login-error');
+
+  if (!nick || !pass) { err.textContent = 'Заполните оба поля'; err.style.display = 'block'; return; }
+
+  const user = users.find(u => u.nickname.toLowerCase() === nick.toLowerCase());
+  if (!user) { err.textContent = 'Пользователь не найден'; err.style.display = 'block'; return; }
+
+  const hash = await sha256(pass);
+  if (hash !== user.passwordHash) { err.textContent = 'Неверный пароль'; err.style.display = 'block'; return; }
+
+  // Проверка на бан
+  if (user.banned && (!user.banned.until || new Date(user.banned.until).getTime() > Date.now())) {
+    err.textContent = 'Вы забанены и не можете войти.';
+    err.style.display = 'block';
+    return;
+  }
+
+  currentUser = user;
+  localStorage.setItem('ms_info_session', user.id);
+  showMain();
+}
+
+function showMain() {
+  $('#auth-screen').classList.add('hidden');
+  $('#main-screen').classList.remove('hidden');
+  $('#current-user').textContent = currentUser.nickname;
+
+  const isAdmin = currentUser.id === '0' || currentUser.id === '1';
+  if (isAdmin) {
+    $('#tab-admin').classList.remove('hidden');
+    $('#tab-recruitments').classList.remove('hidden');
+  }
+
+  renderContent();
+}
+
+/* ============================================================
+   РЕНДЕР КОНТЕНТА
+   ============================================================ */
+function renderContent() {
+  const c = infoSite.content || {};
+  $('#text-users').textContent = c.users || 'Нет информации.';
+  $('#text-rules').textContent = c.rules || 'Нет информации.';
+  $('#text-futureAdmin').textContent = c.futureAdmin || 'Нет информации.';
+  $('#text-admin').textContent = c.admin || 'Нет информации.';
+
+  // Наборы
+  const list = $('#list-recruitments');
+  if (infoSite.recruitments && infoSite.recruitments.length) {
+    list.innerHTML = infoSite.recruitments.map(r => `
+      <div style="border: 1px solid var(--border); padding: 10px; border-radius: 6px; margin-bottom: 10px;">
+        <b>${esc(r.rank)}</b> <span class="muted">(открыт ${fmtDate(r.createdAt)})</span>
+        <p>${esc(r.desc)}</p>
+      </div>
+    `).join('');
+  } else {
+    list.innerHTML = '<p class="muted">Наборов пока нет.</p>';
+  }
+}
+
+/* ============================================================
+   АДМИНКА
+   ============================================================ */
+function openEditModal(section) {
+  $('#edit-text').value = infoSite.content[section] || '';
+  $('#modal-edit').classList.add('show');
+  $('#modal-save').onclick = async () => {
+    infoSite.content[section] = $('#edit-text').value;
+    await binWrite('infoSite', infoSite);
+    $('#modal-edit').classList.remove('show');
+    renderContent();
+  };
+  $('#modal-cancel').onclick = () => $('#modal-edit').classList.remove('show');
+}
+
+function openRecruitModal() {
+  $('#modal-recruit').classList.add('show');
+  $('#modal-recruit-save').onclick = async () => {
+    const rank = $('#recruit-rank').value.trim();
+    const desc = $('#recruit-desc').value.trim();
+    if (!rank) return;
+    if (!infoSite.recruitments) infoSite.recruitments = [];
+    infoSite.recruitments.push({ id: Date.now().toString(), rank, desc, createdAt: new Date().toISOString() });
+    await binWrite('infoSite', infoSite);
+    $('#modal-recruit').classList.remove('show');
+    renderContent();
+  };
+  $('#modal-recruit-cancel').onclick = () => $('#modal-recruit').classList.remove('show');
+}
+
+/* ============================================================
+   НАВИГАЦИЯ
+   ============================================================ */
+function setupNav() {
+  $$('.nav-tab').forEach(tab => {
+    tab.onclick = () => {
+      $$('.nav-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      $$('.section-content').forEach(c => c.classList.add('hidden'));
+      const target = tab.dataset.section;
+      const el = $(`#content-${target}`);
+      if (el) el.classList.remove('hidden');
+    };
+  });
+  $('#btn-edit-section').onclick = () => openEditModal('admin');
+  $('#btn-open-recruit').onclick = openRecruitModal;
+  $('#btn-open-recruit-2').onclick = openRecruitModal;
+}
+
+/* ============================================================
+   СТАРТ
+   ============================================================ */
+async function init() {
+  await loadData();
+  
+  const savedId = localStorage.getItem('ms_info_session');
+  if (savedId) {
+    const user = users.find(u => u.id === savedId);
+    if (user && !(user.banned && (!user.banned.until || new Date(user.banned.until).getTime() > Date.now()))) {
+      currentUser = user;
+      showMain();
+      setupNav();
+      return;
+    }
+  }
+
+  $('#auth-screen').classList.remove('hidden');
+  $('#btn-login').onclick = login;
+  setupNav();
+}
+
+init();
+</script>
+</body>
+</html>

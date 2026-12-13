@@ -52,9 +52,9 @@
     <p class="muted" style="margin-bottom:10px">Регистрация на сайте недоступна. Используйте данные аккаунта Миша Support.</p>
     <div id="loginMsg"></div>
     <label>Логин</label>
-    <input id="loginName" placeholder="Ваш логин">
+    <input id="loginName" placeholder="Ваш логин" autocomplete="username">
     <label>Пароль</label>
-    <input id="loginPass" type="password" placeholder="Ваш пароль">
+    <input id="loginPass" type="password" placeholder="Ваш пароль" autocomplete="current-password">
     <div class="row" style="margin-top:14px">
       <button class="btn" id="loginBtn">Войти</button>
       <button class="btn btn-ghost" id="loginCancel">Отмена</button>
@@ -108,9 +108,13 @@ const USERS_BIN_ID   = "6b1d9d789ae09061bbaa59c0"; // аккаунты Миша 
 const CONTENT_BIN_ID = "6b1e5f249ae09061bbab3cb0";  // контент разделов + наборы
 const MASTER_KEY     = "$2a$10$HiERki1Y/1JsgIp/W/kyS.3aybewJlTqN90NbQiaoCwG5cY0OOwje";
 
-// ID админов (Антон и Миша) в системе Миша Support.
-// Подставьте реальные ID из корзины пользователей.
+// ID админов (Антон и Миша). Личности не раскрываются в UI.
+// Если в корзине пользователей у них есть поле id — подставьте сюда эти id.
+// Если id нет — ниже есть автоопределение по логину (см. ADMIN_LOGIN_HINTS).
 const ADMIN_IDS = ["anton_admin_id", "misha_admin_id"];
+// Запасной вариант: если id не совпал, админ определяется по логину (без учёта регистра).
+// Замените на реальные логины Антона и Миши в системе Миша Support.
+const ADMIN_LOGIN_HINTS = ["антон", "миша", "anton", "misha"];
 
 const LS_SESSION = "msup_session";
 
@@ -118,7 +122,6 @@ const LS_SESSION = "msup_session";
 const API = "https://api.jsonbin.io/v3/b";
 
 async function binGet(binId) {
-  // Чтение с мастер-ключом (чтобы работало и для приватных корзин)
   const r = await fetch(`${API}/${binId}/latest`, {
     headers: { "X-Master-Key": MASTER_KEY, "X-Bin-Meta": "false" }
   });
@@ -129,10 +132,7 @@ async function binGet(binId) {
 async function binPut(binId, data) {
   const r = await fetch(`${API}/${binId}`, {
     method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Master-Key": MASTER_KEY
-    },
+    headers: { "Content-Type": "application/json", "X-Master-Key": MASTER_KEY },
     body: JSON.stringify(data)
   });
   if (!r.ok) throw new Error("Не удалось сохранить данные (" + r.status + ")");
@@ -140,7 +140,7 @@ async function binPut(binId, data) {
 }
 
 // ================== СЕССИЯ ==================
-let session = null; // { name, id, isAdmin }
+let session = null;
 
 function saveSession(s) {
   session = s;
@@ -162,6 +162,8 @@ function escapeHtml(s) {
   }[c]));
 }
 
+function show(el, v = true) { el.classList.toggle("hidden", !v); }
+
 function render() {
   const logged = !!session;
   const loginOpen = $("loginSection").dataset.open === "1";
@@ -177,7 +179,6 @@ function render() {
     return;
   }
 
-  // Шапка
   const badge = $("roleBadge");
   badge.classList.remove("hidden");
   badge.textContent = session.isAdmin ? "Админ" : "Пользователь";
@@ -190,12 +191,10 @@ function render() {
   loadContent();
 }
 
-// ================== ЗАГРУЗКА КОНТЕНТА ==================
+// ================== КОНТЕНТ ==================
 async function loadContent() {
   try {
     const data = await binGet(CONTENT_BIN_ID);
-    // JSONBin с X-Bin-Meta:false возвращает сам объект.
-    // Но на всякий случай поддержим формат { record: {...} }.
     const rec = data.record || data;
     const c = rec.content || {};
     const recruits = rec.recruitments || [];
@@ -220,8 +219,6 @@ async function loadContent() {
     $("contentArea").innerHTML = `<div class="msg msg-err">Ошибка загрузки: ${escapeHtml(e.message)}</div>`;
   }
 }
-
-function show(el, v = true) { el.classList.toggle("hidden", !v); }
 
 function sectionCard(title, text) {
   return `<div class="card"><h2>${escapeHtml(title)}</h2><p>${escapeHtml(text || "Пока пусто.")}</p></div>`;
@@ -290,6 +287,89 @@ function setupAdmin(content) {
   };
 }
 
+// ================== УНИВЕРСАЛЬНЫЙ ПОИСК ПОЛЬЗОВАТЕЛЯ ==================
+
+const LOGIN_KEYS = ["name","login","username","nick","nickname","user","loginName","userName","nickName"];
+const PASS_KEYS  = ["password","pass","pwd","passwd","hash","passHash"];
+const BAN_KEYS   = ["banned","isBanned","ban","blocked","isBlocked"];
+const ID_KEYS    = ["id","userId","uid","_id","uuid"];
+
+function pickString(obj, keys) {
+  for (const k of keys) if (obj && typeof obj[k] === "string") return obj[k];
+  return null;
+}
+function getLogin(u) {
+  return pickString(u, LOGIN_KEYS) || u.__keyLogin || null;
+}
+function getPass(u) {
+  return pickString(u, PASS_KEYS);
+}
+function getId(u) {
+  return pickString(u, ID_KEYS) || getLogin(u);
+}
+function isBanned(u) {
+  return BAN_KEYS.some(k => u[k] === true);
+}
+
+// Рекурсивно собираем всех кандидатов-пользователей из любой структуры.
+// Поддержка: массив, объект, вложенность, логин-как-ключ объекта.
+function collectUsers(node, out = [], parentKey = null) {
+  if (!node) return out;
+  if (Array.isArray(node)) {
+    node.forEach(n => collectUsers(n, out, parentKey));
+    return out;
+  }
+  if (typeof node === "object") {
+    const login = pickString(node, LOGIN_KEYS);
+    const pass  = pickString(node, PASS_KEYS);
+    if (login && pass) {
+      out.push(node);
+    } else if (!login && pass && parentKey) {
+      // логин хранится как ключ объекта: { "миша": { password: "..." } }
+      node.__keyLogin = parentKey;
+      out.push(node);
+    }
+    for (const k of Object.keys(node)) {
+      if (k === "__keyLogin") continue;
+      const child = node[k];
+      // служебные контейнеры не считаем логином
+      const SKIP = ["content","data","users","accounts","members","list","items","record","meta"];
+      const childKey = (child && typeof child === "object" && !SKIP.includes(k)) ? k : null;
+      collectUsers(child, out, childKey);
+    }
+  }
+  return out;
+}
+
+function normLogin(s) {
+  return String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function findUser(raw, login, password) {
+  const users = collectUsers(raw);
+  const target = normLogin(login);
+
+  // 1) точное совпадение по нормализованному логину
+  let u = users.find(x => normLogin(getLogin(x)) === target);
+
+  // 2) мягкое совпадение (вхождение) — на случай префиксов/суффиксов
+  if (!u) {
+    u = users.find(x => {
+      const l = normLogin(getLogin(x));
+      return l && (l.includes(target) || target.includes(l));
+    });
+  }
+
+  if (!u) return { error: "not_found", users };
+  if (isBanned(u)) return { error: "banned", user: u, users };
+
+  const expected = String(getPass(u) ?? "");
+  if (!expected || expected !== String(password ?? "")) {
+    return { error: "bad_password", user: u, users };
+  }
+  return { user: u, users };
+}
+
 // ================== ВХОД ==================
 function setupLogin() {
   $("loginCancel").onclick = () => {
@@ -311,38 +391,36 @@ function setupLogin() {
     try {
       const data = await binGet(USERS_BIN_ID);
       const root = data.record || data;
+      const res = findUser(root, name, pass);
 
-      // Поддерживаем разные форматы хранения пользователей.
-      let users = [];
-      if (Array.isArray(root)) users = root;
-      else if (Array.isArray(root.users)) users = root.users;
-      else if (Array.isArray(root.accounts)) users = root.accounts;
-      else if (root.users && typeof root.users === "object") users = Object.values(root.users);
-
-      const u = users.find(x =>
-        (x.name || x.login || x.username) === name
-      );
-
-      if (!u) {
-        msg.innerHTML = `<div class="msg msg-err">Пользователь не найден.</div>`;
+      if (res.error === "not_found") {
+        const logins = res.users.map(getLogin).filter(Boolean).slice(0, 10);
+        msg.innerHTML = `<div class="msg msg-err">
+          Пользователь «${escapeHtml(name)}» не найден.
+          ${logins.length ? `<br><span class="muted">Есть логины: ${escapeHtml(logins.join(", "))}</span>` : ""}
+        </div>`;
         return;
       }
-
-      if (u.banned === true || u.isBanned === true) {
+      if (res.error === "banned") {
         msg.innerHTML = `<div class="msg msg-err">Вы забанены и не можете войти.</div>`;
         return;
       }
-
-      const expected = u.password || u.pass || u.pwd;
-      if (!expected || expected !== pass) {
+      if (res.error === "bad_password") {
         msg.innerHTML = `<div class="msg msg-err">Неверный пароль.</div>`;
         return;
       }
 
-      const id = u.id || u.userId || u.uid || name;
-      const isAdmin = ADMIN_IDS.includes(id);
+      const u = res.user;
+      const login = getLogin(u) || name;
+      const id = getId(u) || login;
 
-      saveSession({ name, id, isAdmin });
+      // Админ: по id ИЛИ по логину (без учёта регистра), личности не раскрываются.
+      const normL = normLogin(login);
+      const isAdmin =
+        ADMIN_IDS.includes(id) ||
+        ADMIN_LOGIN_HINTS.some(h => normLogin(h) === normL);
+
+      saveSession({ name: login, id, isAdmin });
       $("loginSection").dataset.open = "";
       $("loginName").value = "";
       $("loginPass").value = "";

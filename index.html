@@ -3,49 +3,43 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Misha Support — Info</title>
+<title>Misha Support — Инфо-портал</title>
 <style>
   :root {
-    --bg:#0a0a0a; --bg2:#111; --border:#262626; --fg:#fff; --fg2:#9a9a9a;
-    --accent:#fff; --danger:#ff3b3b;
+    --bg: #0a0a0a; --bg2: #111; --border: #262626;
+    --fg: #fff; --fg2: #9a9a9a; --danger: #ff3b3b;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: ui-monospace, monospace; }
   body { background: var(--bg); color: var(--fg); min-height: 100vh; line-height: 1.5; font-size: 14px; }
   .container { max-width: 900px; margin: 0 auto; padding: 20px; }
   
-  /* Шапка */
   .header { border-bottom: 1px solid var(--border); padding: 16px 0; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; }
   .logo { font-size: 20px; font-weight: 800; letter-spacing: 1px; }
-  .logo span { background: var(--accent); color: #000; padding: 1px 6px; margin-left: 4px; }
+  .logo span { background: var(--fg); color: #000; padding: 1px 6px; margin-left: 4px; }
   .user-info { font-size: 13px; color: var(--fg2); }
   
-  /* Кнопки */
   .btn { padding: 8px 14px; border-radius: 6px; font-weight: 600; border: 1px solid var(--border); background: var(--bg2); color: var(--fg); cursor: pointer; transition: 0.2s; }
   .btn:hover { background: var(--border); }
-  .btn-primary { background: var(--accent); color: #000; border-color: var(--accent); }
+  .btn-primary { background: var(--fg); color: #000; border-color: var(--fg); }
   .btn-primary:hover { opacity: 0.8; }
   .btn-danger { color: var(--danger); border-color: var(--danger); }
   .btn-danger:hover { background: var(--danger); color: #000; }
   .btn-sm { padding: 5px 10px; font-size: 12px; }
   
-  /* Карточки */
   .card { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin-bottom: 16px; }
   .card h2 { font-size: 18px; margin-bottom: 12px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
   .card p { margin-bottom: 10px; white-space: pre-wrap; color: var(--fg2); }
   
-  /* Формы */
   input, textarea { width: 100%; background: #000; border: 1px solid var(--border); color: var(--fg); padding: 10px; border-radius: 6px; margin-bottom: 10px; font-family: inherit; }
   label { display: block; margin-bottom: 5px; font-size: 12px; color: var(--fg2); }
   
-  /* Модалка */
   .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.9); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 100; }
   .modal-overlay.show { display: flex; }
   .modal { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; max-width: 600px; width: 100%; padding: 24px; }
   
-  /* Навигация */
   .nav-tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 10px; flex-wrap: wrap; }
   .nav-tab { cursor: pointer; padding: 5px 10px; color: var(--fg2); font-weight: 600; }
-  .nav-tab.active { color: var(--fg); border-bottom: 2px solid var(--accent); }
+  .nav-tab.active { color: var(--fg); border-bottom: 2px solid var(--fg); }
   
   .hidden { display: none; }
   .muted { color: var(--fg2); font-size: 12px; }
@@ -59,7 +53,7 @@
     <div class="header"><div class="logo">MISHA<span>INFO</span></div></div>
     <div class="card" style="max-width: 400px; margin: 60px auto;">
       <h2>Вход</h2>
-      <p class="muted" style="margin-bottom: 20px;">Вход только для зарегистрированных пользователей Misha Support.</p>
+      <p class="muted" style="margin-bottom: 20px;">Только для пользователей Misha Support.</p>
       <label>Ник</label>
       <input type="text" id="login-nick" placeholder="Ваш ник">
       <label>Пароль</label>
@@ -148,9 +142,8 @@
    КОНФИГ
    ============================================================ */
 const BINS = {
-  users: '6b1d9d789ae09061bbaa59c0',
-  infoSite: '6b1e5f249ae09061bbab3cb0' // <--- ВСТАВЬ СЮДА ID НОВОЙ КОРЗИНЫ
-  infoSite: '6b1e5f249ae09061bbab3cb0' // <--- ВСТАВЬ СЮДА ID НОВОЙ КОРЗИНЫ
+  users: '6b1d9d789ae09061bbaa59c0', // Корзина с пользователями
+  infoSite: '6b1e5f249ae09061bbab3cb0' // Твоя новая корзина для инфо-сайта
 };
 const WORKER_URL = 'https://raspy-lab-6d86.s9531357.workers.dev';
 const MASTER_KEY = '$2a$10$HiERki1Y/1JsgIp/W/kyS.3aybewJlTqN90NbQiaoCwG5cY0OOwje';
@@ -199,18 +192,20 @@ async function sha256(str) {
    СОСТОЯНИЕ
    ============================================================ */
 let currentUser = null;
-let infoSite = { content: {}, recruitments: [] };
+let infoSiteData = { content: {}, recruitments: [] };
 let users = [];
 
 /* ============================================================
-   ЗАГРУЗКА
+   ЗАГРУЗКА ДАННЫХ
    ============================================================ */
 async function loadData() {
+  // Загружаем пользователей из основной корзины
   const u = await binRead('users');
   if (u && u.users) users = u.users;
   
+  // Загружаем данные инфо-сайта
   const i = await binRead('infoSite');
-  if (i) infoSite = i;
+  if (i) infoSiteData = i;
 }
 
 /* ============================================================
@@ -259,7 +254,7 @@ function showMain() {
    РЕНДЕР КОНТЕНТА
    ============================================================ */
 function renderContent() {
-  const c = infoSite.content || {};
+  const c = infoSiteData.content || {};
   $('#text-users').textContent = c.users || 'Нет информации.';
   $('#text-rules').textContent = c.rules || 'Нет информации.';
   $('#text-futureAdmin').textContent = c.futureAdmin || 'Нет информации.';
@@ -267,8 +262,8 @@ function renderContent() {
 
   // Наборы
   const list = $('#list-recruitments');
-  if (infoSite.recruitments && infoSite.recruitments.length) {
-    list.innerHTML = infoSite.recruitments.map(r => `
+  if (infoSiteData.recruitments && infoSiteData.recruitments.length) {
+    list.innerHTML = infoSiteData.recruitments.map(r => `
       <div style="border: 1px solid var(--border); padding: 10px; border-radius: 6px; margin-bottom: 10px;">
         <b>${esc(r.rank)}</b> <span class="muted">(открыт ${fmtDate(r.createdAt)})</span>
         <p>${esc(r.desc)}</p>
@@ -280,14 +275,14 @@ function renderContent() {
 }
 
 /* ============================================================
-   АДМИНКА
+   АДМИНКА (Редактирование и Наборы)
    ============================================================ */
 function openEditModal(section) {
-  $('#edit-text').value = infoSite.content[section] || '';
+  $('#edit-text').value = infoSiteData.content[section] || '';
   $('#modal-edit').classList.add('show');
   $('#modal-save').onclick = async () => {
-    infoSite.content[section] = $('#edit-text').value;
-    await binWrite('infoSite', infoSite);
+    infoSiteData.content[section] = $('#edit-text').value;
+    await binWrite('infoSite', infoSiteData);
     $('#modal-edit').classList.remove('show');
     renderContent();
   };
@@ -300,9 +295,9 @@ function openRecruitModal() {
     const rank = $('#recruit-rank').value.trim();
     const desc = $('#recruit-desc').value.trim();
     if (!rank) return;
-    if (!infoSite.recruitments) infoSite.recruitments = [];
-    infoSite.recruitments.push({ id: Date.now().toString(), rank, desc, createdAt: new Date().toISOString() });
-    await binWrite('infoSite', infoSite);
+    if (!infoSiteData.recruitments) infoSiteData.recruitments = [];
+    infoSiteData.recruitments.push({ id: Date.now().toString(), rank, desc, createdAt: new Date().toISOString() });
+    await binWrite('infoSite', infoSiteData);
     $('#modal-recruit').classList.remove('show');
     renderContent();
   };
@@ -310,9 +305,10 @@ function openRecruitModal() {
 }
 
 /* ============================================================
-   НАВИГАЦИЯ
+   НАВИГАЦИЯ И СОБЫТИЯ
    ============================================================ */
 function setupNav() {
+  // Переключение вкладок
   $$('.nav-tab').forEach(tab => {
     tab.onclick = () => {
       $$('.nav-tab').forEach(t => t.classList.remove('active'));
@@ -323,9 +319,22 @@ function setupNav() {
       if (el) el.classList.remove('hidden');
     };
   });
+
+  // Кнопки админа
   $('#btn-edit-section').onclick = () => openEditModal('admin');
   $('#btn-open-recruit').onclick = openRecruitModal;
   $('#btn-open-recruit-2').onclick = openRecruitModal;
+
+  // Кнопка выхода
+  $('#btn-logout').onclick = () => {
+    localStorage.removeItem('ms_info_session');
+    currentUser = null;
+    $('#main-screen').classList.add('hidden');
+    $('#auth-screen').classList.remove('hidden');
+    $('#login-nick').value = '';
+    $('#login-pass').value = '';
+    $('#login-error').style.display = 'none';
+  };
 }
 
 /* ============================================================
@@ -345,6 +354,7 @@ async function init() {
     }
   }
 
+  // Если не залогинен — показываем экран входа
   $('#auth-screen').classList.remove('hidden');
   $('#btn-login').onclick = login;
   setupNav();
